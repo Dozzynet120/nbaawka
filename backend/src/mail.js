@@ -2,6 +2,12 @@ async function send(to, subject, text, html, attachments = []) {
  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{'Authorization':`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:`${process.env.MAIL_FROM_NAME||'NBA Awka Branch'} <${process.env.MAIL_FROM_ADDRESS}>`,to:[to],subject,text,html,...(attachments.length?{attachments}: {})})});
  if(!response.ok) throw new Error(`Mail provider returned ${response.status}`);
 }
+export async function sendVerificationCode(to, code) {
+ const subject='Your NBA Awka email verification code';
+ const text=`Your NBA Awka email verification code is: ${code}\\n\\nIt expires in 10 minutes. If you did not start this application, you can ignore this email.`;
+ const html='<div style="font-family:Arial,sans-serif;max-width:560px;margin:24px auto;padding:28px;border:1px solid #dce8df"><p style="color:#347446;font-weight:bold">NBA AWKA BRANCH</p><h1 style="font-size:22px;color:#173e27">Verify your email</h1><p>Enter this code on your membership registration page:</p><p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#173e27">'+code+'</p><p>This code expires in 10 minutes. If you did not start this application, ignore this email.</p></div>';
+ await send(to,subject,text,html);
+}
 export async function sendActionEmail(to, subject, url, action) {
  const description=action==='verify'?'verify your email and complete your membership application':'reset your password';
  await send(to,subject,`Use this one-time link to ${description}: ${url}\n\nThis link expires in 30 minutes. If you did not request it, ignore this email.`,`<p>Use this one-time link to ${description}:</p><p><a href="${url}">Continue securely</a></p><p>This link expires in 30 minutes. If you did not request it, ignore this email.</p>`);
