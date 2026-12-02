@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { pool } from './db.js';
-import { sendActionEmail, sendApprovalEmail, sendAdminSetupEmail, sendAdminInviteEmail, sendMemberAnnouncement, verifyMailer } from './mail.js';
+import { sendActionEmail, sendApprovalEmail, sendAdminSetupEmail, sendAdminInviteEmail, sendMemberAnnouncement, sendVerificationCode, verifyMailer } from './mail.js';
 
 for(const key of ['DATABASE_URL','JWT_SECRET','RESEND_API_KEY','MAIL_FROM_ADDRESS','PUBLIC_SITE_URL','INITIAL_ADMIN_EMAIL']) if(!process.env[key]) throw Error(`Missing required environment variable: ${key}`);
 const INITIAL_ADMIN_EMAIL=z.string().email().parse(process.env.INITIAL_ADMIN_EMAIL).toLowerCase();
