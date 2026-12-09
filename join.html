@@ -272,7 +272,7 @@
                             <label class="block text-sm font-medium text-gray-700 mb-2">Password <span class="text-red-500">*</span></label>
                             <div class="relative">
                                 <i class="fas fa-lock absolute left-3 top-3.5 text-gray-400"></i>
-                                <input type="password" id="password" class="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-nba-gold focus:ring-2 focus:ring-nba-gold/20 transition" placeholder="Min. 8 characters" required>
+                                <input type="password" id="password" class="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-nba-gold focus:ring-2 focus:ring-nba-gold/20 transition" placeholder="Min. 10 characters" required>
                                 <button type="button" onclick="togglePassword('password', 'eye1')" class="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600">
                                     <i class="fas fa-eye" id="eye1"></i>
                                 </button>
@@ -283,7 +283,7 @@
                                 <div class="h-1 flex-1 bg-gray-200 rounded"></div>
                                 <div class="h-1 flex-1 bg-gray-200 rounded"></div>
                             </div>
-                            <p class="text-gray-500 text-xs mt-1">Must contain uppercase, lowercase, number, and special character</p>
+                            <p class="text-gray-500 text-xs mt-1">Use at least 10 characters with uppercase, lowercase, a number, and a special character</p>
                             <p class="text-red-500 text-sm mt-1 hidden" id="password-error"></p>
                         </div>
 
@@ -393,24 +393,13 @@
                         </div>
                         <div class="bg-white rounded-lg p-4 border border-nba-gold/30">
                             <p class="text-sm text-gray-600 mb-1">Password</p>
-                            <div class="flex items-center justify-between">
-                                <p id="credential-password" class="font-mono font-semibold text-nba-navy text-lg">••••••••••••</p>
-                                <div class="flex space-x-2">
-                                    <button onclick="toggleCredentialPassword()" class="text-nba-gold hover:text-nba-navy transition" title="Show/Hide">
-                                        <i class="fas fa-eye" id="cred-eye"></i>
-                                    </button>
-                                    <button onclick="copyToClipboard('credential-password-actual')" class="text-nba-gold hover:text-nba-navy transition" title="Copy">
-                                        <i class="fas fa-copy"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <input type="hidden" id="credential-password-actual">
+                            <p id="credential-password" class="font-medium text-nba-navy">Use the password you created during registration.</p>
                         </div>
                     </div>
                     <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg flex items-start space-x-3">
                         <i class="fas fa-exclamation-triangle text-yellow-600 mt-0.5"></i>
                         <p class="text-sm text-yellow-800">
-                            <strong>Important:</strong> Please save these credentials securely. You will need them to access the membership portal.
+                            <strong>Important:</strong> Your password is not displayed or stored on this page. Use the password you created to access the membership portal.
                         </p>
                     </div>
                 </div>
@@ -489,429 +478,251 @@
             });
         });
 
-        // State management
+        // UI helpers only. Registration and OTP verification are handled by
+        // member-auth.js and the server; never generate or validate OTPs locally.
         let currentStep = 1;
         let registrationData = {};
-        let generatedOTP = '';
-        let countdownInterval;
-        let actualPassword = '';
+        let countdownInterval = null;
 
-        // Populate years
+        // Populate Year of Call options.
         const yearSelect = document.getElementById('yearOfCall');
-        const currentYear = new Date().getFullYear();
-        for (let year = currentYear; year >= 1980; year--) {
-            const option = document.createElement('option');
-            option.value = year;
-            option.textContent = year;
-            yearSelect.appendChild(option);
+        if (yearSelect && yearSelect.options.length <= 1) {
+            const currentYear = new Date().getFullYear();
+            for (let year = currentYear; year >= 1980; year--) {
+                const option = document.createElement('option');
+                option.value = String(year);
+                option.textContent = String(year);
+                yearSelect.appendChild(option);
+            }
         }
 
-        // Password toggle
         function togglePassword(inputId, eyeId) {
             const input = document.getElementById(inputId);
             const eye = document.getElementById(eyeId);
-            if (input.type === 'password') {
-                input.type = 'text';
-                eye.classList.replace('fa-eye', 'fa-eye-slash');
-            } else {
-                input.type = 'password';
-                eye.classList.replace('fa-eye-slash', 'fa-eye');
-            }
+            if (!input || !eye) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            eye.classList.toggle('fa-eye', !show);
+            eye.classList.toggle('fa-eye-slash', show);
         }
 
-        // Password strength indicator
-        document.getElementById('password').addEventListener('input', function() {
-            const password = this.value;
-            const strengthBars = document.getElementById('password-strength').children;
-            let strength = 0;
-            
-            if (password.length >= 8) strength++;
-            if (/[A-Z]/.test(password)) strength++;
-            if (/[0-9]/.test(password)) strength++;
-            if (/[^A-Za-z0-9]/.test(password)) strength++;
-
-            const colors = ['bg-red-500', 'bg-yellow-500', 'bg-blue-500', 'bg-green-500'];
-            
-            for (let i = 0; i < 4; i++) {
-                if (i < strength) {
-                    strengthBars[i].className = `h-1 flex-1 rounded ${colors[strength - 1]}`;
-                } else {
-                    strengthBars[i].className = 'h-1 flex-1 bg-gray-200 rounded';
-                }
-            }
-        });
-
-        // Form validation
+        // Keep client-side validation consistent with member-auth.js.
         function validateForm() {
             let isValid = true;
-            const fields = ['firstName', 'lastName', 'email', 'phone', 'enrollment', 'yearOfCall', 'lawSchool', 'practiceType', 'password', 'confirmPassword'];
-            
-            fields.forEach(field => {
+            const fields = [
+                'firstName', 'lastName', 'email', 'phone', 'enrollment',
+                'yearOfCall', 'lawSchool', 'practiceType', 'password',
+                'confirmPassword'
+            ];
+
+            fields.forEach((field) => {
                 const element = document.getElementById(field);
                 const error = document.getElementById(`${field}-error`);
+                if (!element || !error) return;
+
                 const value = element.value.trim();
-                
                 error.classList.add('hidden');
+                error.textContent = '';
                 element.classList.remove('border-red-500');
 
+                let message = '';
                 if (!value) {
-                    error.textContent = 'This field is required';
+                    message = 'This field is required.';
+                } else if (field === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+                    message = 'Please enter a valid email address.';
+                } else if (field === 'enrollment' && !/^SCN\d+$/i.test(value)) {
+                    message = 'Enter your SCN in the format SCN12345.';
+                } else if (field === 'password' &&
+                    (value.length < 10 || !/[a-z]/.test(value) || !/[A-Z]/.test(value) ||
+                     !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value))) {
+                    message = 'Use at least 10 characters, including uppercase, lowercase, a number and a special character.';
+                } else if (field === 'confirmPassword' &&
+                    value !== document.getElementById('password').value) {
+                    message = 'Passwords do not match.';
+                }
+
+                if (message) {
+                    error.textContent = message;
                     error.classList.remove('hidden');
                     element.classList.add('border-red-500');
                     isValid = false;
-                } else {
-                    // Specific validations
-                    if (field === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-                        error.textContent = 'Please enter a valid email address';
-                        error.classList.remove('hidden');
-                        element.classList.add('border-red-500');
-                        isValid = false;
-                    }
-                    if (field === 'enrollment' && !/^SCN\d+$/i.test(value)) {
-                        error.textContent = 'Format: SCN followed by numbers (e.g., SCN12345)';
-                        error.classList.remove('hidden');
-                        element.classList.add('border-red-500');
-                        isValid = false;
-                    }
-                    if (field === 'password') {
-                        if (value.length < 8) {
-                            error.textContent = 'Password must be at least 8 characters';
-                            error.classList.remove('hidden');
-                            element.classList.add('border-red-500');
-                            isValid = false;
-                        } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/.test(value)) {
-                            error.textContent = 'Must include uppercase, lowercase, number, and special character';
-                            error.classList.remove('hidden');
-                            element.classList.add('border-red-500');
-                            isValid = false;
-                        }
-                    }
-                    if (field === 'confirmPassword' && value !== document.getElementById('password').value) {
-                        error.textContent = 'Passwords do not match';
-                        error.classList.remove('hidden');
-                        element.classList.add('border-red-500');
-                        isValid = false;
-                    }
                 }
             });
 
-            // Terms check
             const terms = document.getElementById('terms');
             const termsError = document.getElementById('terms-error');
-            if (!terms.checked) {
-                termsError.textContent = 'You must agree to the terms';
-                termsError.classList.remove('hidden');
-                isValid = false;
-            } else {
-                termsError.classList.add('hidden');
+            if (terms && termsError) {
+                if (!terms.checked) {
+                    termsError.textContent = 'You must agree to the terms.';
+                    termsError.classList.remove('hidden');
+                    isValid = false;
+                } else {
+                    termsError.classList.add('hidden');
+                    termsError.textContent = '';
+                }
             }
-
             return isValid;
         }
+        window.validateForm = validateForm;
 
-        // Form submission
-        document.getElementById('registration-form').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            if (!validateForm()) {
-                this.classList.add('shake');
-                setTimeout(() => this.classList.remove('shake'), 500);
-                return;
-            }
-
-            // Collect data
-            registrationData = {
-                firstName: document.getElementById('firstName').value,
-                lastName: document.getElementById('lastName').value,
-                middleName: document.getElementById('middleName').value,
-                email: document.getElementById('email').value,
-                phone: document.getElementById('phone').value,
-                enrollment: document.getElementById('enrollment').value.toUpperCase(),
-                yearOfCall: document.getElementById('yearOfCall').value,
-                lawSchool: document.getElementById('lawSchool').value,
-                practiceType: document.getElementById('practiceType').value,
-                firmName: document.getElementById('firmName').value,
-                password: document.getElementById('password').value
-            };
-
-            // Show loading
-            document.getElementById('btn-text').textContent = 'Processing...';
-            document.getElementById('btn-spinner').classList.remove('hidden');
-            document.getElementById('submit-btn').disabled = true;
-
-            // Simulate API call
-            await new Promise(resolve => setTimeout(resolve, 2000));
-
-            // Generate OTP
-            generatedOTP = Math.floor(100000 + Math.random() * 900000).toString();
-            console.log('Generated OTP:', generatedOTP); // In production, this is sent via email
-
-            // Move to step 2
-            goToStep(2);
-            document.getElementById('display-email').textContent = registrationData.email;
-            startCountdown();
-            
-            // Auto-fill OTP for demo (remove in production)
-            setTimeout(() => {
-                document.getElementById('otp1').value = generatedOTP[0];
-                document.getElementById('otp2').value = generatedOTP[1];
-                document.getElementById('otp3').value = generatedOTP[2];
-                document.getElementById('otp4').value = generatedOTP[3];
-                document.getElementById('otp5').value = generatedOTP[4];
-                document.getElementById('otp6').value = generatedOTP[5];
-            }, 500);
-        });
-
-        // Navigation between steps
         function goToStep(step) {
-            // Hide all steps
-            document.getElementById('step1').classList.add('hidden');
-            document.getElementById('step2').classList.add('hidden');
-            document.getElementById('step3').classList.add('hidden');
-            
-            // Show target step
-            document.getElementById(`step${step}`).classList.remove('hidden');
-            
-            // Update indicators
+            [1, 2, 3].forEach((number) => {
+                document.getElementById(`step${number}`)?.classList.toggle('hidden', number !== step);
+            });
             updateStepIndicators(step);
             currentStep = step;
-            
-            // Scroll to top
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
+        window.goToStep = goToStep;
 
         function updateStepIndicators(current) {
-            const indicators = [
-                document.getElementById('step1-indicator'),
-                document.getElementById('step2-indicator'),
-                document.getElementById('step3-indicator')
-            ];
-            const lines = [
-                document.getElementById('progress-line-1'),
-                document.getElementById('progress-line-2')
-            ];
-
-            indicators.forEach((ind, idx) => {
-                const stepNum = idx + 1;
-                ind.classList.remove('step-active', 'step-completed', 'step-pending');
-                if (stepNum < current) {
-                    ind.classList.add('step-completed');
-                    ind.innerHTML = '<i class="fas fa-check"></i>';
-                } else if (stepNum === current) {
-                    ind.classList.add('step-active');
-                    ind.innerHTML = stepNum;
+            const indicators = [1, 2, 3].map(n => document.getElementById(`step${n}-indicator`));
+            const lines = [1, 2].map(n => document.getElementById(`progress-line-${n}`));
+            indicators.forEach((indicator, index) => {
+                if (!indicator) return;
+                const number = index + 1;
+                indicator.classList.remove('step-active', 'step-completed', 'step-pending');
+                if (number < current) {
+                    indicator.classList.add('step-completed');
+                    indicator.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i>';
+                } else if (number === current) {
+                    indicator.classList.add('step-active');
+                    indicator.textContent = String(number);
                 } else {
-                    ind.classList.add('step-pending');
-                    ind.innerHTML = stepNum;
+                    indicator.classList.add('step-pending');
+                    indicator.textContent = String(number);
                 }
             });
-
-            lines.forEach((line, idx) => {
-                if (idx < current - 1) {
-                    line.style.width = '100%';
-                } else {
-                    line.style.width = '0%';
-                }
+            lines.forEach((line, index) => {
+                if (line) line.style.width = index < current - 1 ? '100%' : '0%';
             });
         }
+        window.updateStepIndicators = updateStepIndicators;
 
-        // OTP Input handling
-        function moveToNext(current, nextId) {
-            if (current.value.length === 1) {
-                document.getElementById(nextId)?.focus();
-            }
+        // OTP boxes accept one digit each, support paste, and move focus naturally.
+        function moveToNext(input, nextId) {
+            input.value = input.value.replace(/\D/g, '').slice(-1);
+            if (input.value && nextId) document.getElementById(nextId)?.focus();
         }
+        window.moveToNext = moveToNext;
 
-        // Verify OTP
-        async function verifyOTP() {
-            const otp = Array.from({length: 6}, (_, i) => document.getElementById(`otp${i+1}`).value).join('');
-            
-            if (otp.length !== 6) {
-                document.getElementById('otp-error').textContent = 'Please enter all 6 digits';
-                document.getElementById('otp-error').classList.remove('hidden');
-                return;
-            }
+        document.querySelectorAll('.otp-input').forEach((input, index, inputs) => {
+            input.setAttribute('inputmode', 'numeric');
+            input.setAttribute('autocomplete', index === 0 ? 'one-time-code' : 'off');
+            input.addEventListener('input', () => {
+                input.value = input.value.replace(/\D/g, '').slice(-1);
+                if (input.value && index < inputs.length - 1) inputs[index + 1].focus();
+                document.getElementById('otp-error')?.classList.add('hidden');
+            });
+            input.addEventListener('keydown', (event) => {
+                if (event.key === 'Backspace' && !input.value && index > 0) {
+                    inputs[index - 1].focus();
+                } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    window.verifyOTP?.();
+                }
+            });
+            input.addEventListener('paste', (event) => {
+                const pasted = (event.clipboardData || window.clipboardData)
+                    .getData('text').replace(/\D/g, '').slice(0, 6);
+                if (!pasted) return;
+                event.preventDefault();
+                pasted.split('').forEach((digit, digitIndex) => {
+                    if (inputs[digitIndex]) inputs[digitIndex].value = digit;
+                });
+                inputs[Math.min(pasted.length, 5)].focus();
+            });
+        });
 
-            document.getElementById('verify-spinner').classList.remove('hidden');
-            
-            await new Promise(resolve => setTimeout(resolve, 1500));
-
-            if (otp === generatedOTP) {
-                // Success - generate final credentials
-                actualPassword = registrationData.password;
-                
-                document.getElementById('credential-email').textContent = registrationData.email;
-                document.getElementById('credential-password-actual').value = actualPassword;
-                document.getElementById('success-enrollment').textContent = registrationData.enrollment;
-                
-                // Save to localStorage for demo purposes
-                const memberData = {
-                    ...registrationData,
-                    joinedDate: new Date().toISOString(),
-                    status: 'active'
-                };
-                localStorage.setItem(`nba_member_${registrationData.email}`, JSON.stringify(memberData));
-                
-                goToStep(3);
-            } else {
-                document.getElementById('otp-error').textContent = 'Invalid verification code';
-                document.getElementById('otp-error').classList.remove('hidden');
-                document.getElementById('verify-spinner').classList.add('hidden');
-                
-                // Shake animation
-                document.querySelector('.otp-input')?.parentElement.classList.add('shake');
-                setTimeout(() => {
-                    document.querySelector('.otp-input')?.parentElement.classList.remove('shake');
-                }, 500);
-            }
+        function changeEmail() {
+            if (typeof window.goToStep === 'function') goToStep(1);
+            document.getElementById('email')?.focus();
         }
+        window.changeEmail = changeEmail;
 
-        // Countdown timer
+        // Resend countdown is visual only; the actual resend is done by member-auth.js.
         function startCountdown() {
             let seconds = 60;
-            const countdownEl = document.getElementById('countdown');
-            const resendBtn = document.getElementById('resend-btn');
-            
-            resendBtn.disabled = true;
-            
+            const countdown = document.getElementById('countdown');
+            const button = document.getElementById('resend-btn');
+            if (!countdown || !button) return;
+            button.disabled = true;
+            button.innerHTML = `Resend in <span id="countdown">${seconds}</span>s`;
             clearInterval(countdownInterval);
             countdownInterval = setInterval(() => {
-                seconds--;
-                countdownEl.textContent = seconds;
-                
+                seconds -= 1;
+                const currentCountdown = document.getElementById('countdown');
+                if (currentCountdown) currentCountdown.textContent = String(seconds);
                 if (seconds <= 0) {
                     clearInterval(countdownInterval);
-                    resendBtn.disabled = false;
-                    resendBtn.innerHTML = 'Resend Code';
+                    button.disabled = false;
+                    button.textContent = 'Resend Code';
                 }
             }, 1000);
         }
+        window.startCountdown = startCountdown;
 
-        // Resend OTP
-        async function resendOTP() {
-            generatedOTP = Math.floor(100000 + Math.random() * 900000).toString();
-            console.log('New OTP:', generatedOTP);
-            
-            document.getElementById('resend-btn').innerHTML = 'Sending...';
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            
-            // Clear inputs
-            for (let i = 1; i <= 6; i++) {
-                document.getElementById(`otp${i}`).value = '';
+        document.getElementById('password')?.addEventListener('input', function () {
+            const bars = document.getElementById('password-strength')?.children;
+            if (!bars) return;
+            const value = this.value;
+            let strength = 0;
+            if (value.length >= 10) strength++;
+            if (/[A-Z]/.test(value) && /[a-z]/.test(value)) strength++;
+            if (/\d/.test(value)) strength++;
+            if (/[^A-Za-z0-9]/.test(value)) strength++;
+            const classes = ['bg-red-500', 'bg-yellow-500', 'bg-blue-500', 'bg-green-500'];
+            for (let i = 0; i < bars.length; i++) {
+                bars[i].className = `h-1 flex-1 rounded ${i < strength ? classes[strength - 1] : 'bg-gray-200'}`;
             }
-            document.getElementById('otp1').focus();
-            document.getElementById('otp-error').classList.add('hidden');
-            
-            startCountdown();
-            
-            // Demo auto-fill
-            setTimeout(() => {
-                document.getElementById('otp1').value = generatedOTP[0];
-                document.getElementById('otp2').value = generatedOTP[1];
-                document.getElementById('otp3').value = generatedOTP[2];
-                document.getElementById('otp4').value = generatedOTP[3];
-                document.getElementById('otp5').value = generatedOTP[4];
-                document.getElementById('otp6').value = generatedOTP[5];
-            }, 500);
-        }
-
-        // Change email
-        function changeEmail() {
-            goToStep(1);
-            document.getElementById('email').focus();
-        }
-
-        // Toggle credential password visibility
-        function toggleCredentialPassword() {
-            const display = document.getElementById('credential-password');
-            const eye = document.getElementById('cred-eye');
-            const actual = document.getElementById('credential-password-actual').value;
-            
-            if (display.textContent === '••••••••••••') {
-                display.textContent = actual;
-                eye.classList.replace('fa-eye', 'fa-eye-slash');
-            } else {
-                display.textContent = '••••••••••••';
-                eye.classList.replace('fa-eye-slash', 'fa-eye');
-            }
-        }
-
-        // Copy to clipboard
-        function copyToClipboard(elementId) {
-            const text = elementId === 'credential-password-actual' 
-                ? document.getElementById(elementId).value 
-                : document.getElementById(elementId).textContent;
-            
-            navigator.clipboard.writeText(text).then(() => {
-                // Show temporary success message
-                const btn = event.currentTarget;
-                const originalHTML = btn.innerHTML;
-                btn.innerHTML = '<i class="fas fa-check text-green-600"></i>';
-                setTimeout(() => {
-                    btn.innerHTML = originalHTML;
-                }, 2000);
-            });
-        }
-
-        // Download credentials as text file (simulating PDF)
-        function downloadCredentials() {
-            const content = `
-NBA AWKA BRANCH - MEMBERSHIP CREDENTIALS
-=========================================
-
-Congratulations on your successful registration!
-
-MEMBER DETAILS:
----------------
-Name: ${registrationData.firstName} ${registrationData.middleName} ${registrationData.lastName}
-Enrollment Number: ${registrationData.enrollment}
-Email: ${registrationData.email}
-Phone: ${registrationData.phone}
-Year of Call: ${registrationData.yearOfCall}
-
-LOGIN CREDENTIALS:
-------------------
-Username: ${registrationData.email}
-Password: ${actualPassword}
-
-MEETING ACCESS:
----------------
-Once logged in, you can access:
-- Live meetings via "My Meetings" section
-- Video conferences with other members
-- Meeting recordings and archives
-
-IMPORTANT NOTES:
-- Please keep these credentials secure
-- Do not share your password with anyone
-- Change your password periodically
-- Contact secretariat@nbaawka.org.ng for assistance
-
-Date Generated: ${new Date().toLocaleString()}
-            `.trim();
-
-            const blob = new Blob([content], { type: 'text/plain' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `NBA_Awka_Credentials_${registrationData.enrollment.replace(/\//g, '_')}.txt`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-        }
-
-        // Allow Enter key on OTP inputs
-        document.querySelectorAll('.otp-input').forEach((input, index) => {
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    verifyOTP();
-                }
-                if (e.key === 'Backspace' && !input.value && index > 0) {
-                    document.getElementById(`otp${index}`).focus();
-                }
-            });
         });
+
+        // Do not expose or store a member's password in the success screen/browser.
+        function copyToClipboard(elementId) {
+            const element = document.getElementById(elementId);
+            const value = elementId === 'credential-password-actual'
+                ? (element?.value || '')
+                : (element?.textContent || '');
+            if (!value || !navigator.clipboard?.writeText) return;
+            navigator.clipboard.writeText(value).then(() => {
+                const button = document.activeElement;
+                if (!button) return;
+                const previous = button.innerHTML;
+                button.innerHTML = '<i class="fas fa-check text-green-600"></i>';
+                setTimeout(() => { button.innerHTML = previous; }, 1500);
+            }).catch(() => {});
+        }
+        window.copyToClipboard = copyToClipboard;
+
+        function toggleCredentialPassword() {
+            // Passwords are intentionally not displayed or retained in this page.
+            const display = document.getElementById('credential-password');
+            if (display) display.textContent = 'Use your chosen password to sign in securely.';
+        }
+        window.toggleCredentialPassword = toggleCredentialPassword;
+
+        function downloadCredentials() {
+            const email = document.getElementById('credential-email')?.textContent || '';
+            const enrollment = document.getElementById('success-enrollment')?.textContent || '';
+            const content = [
+                'NBA AWKA BRANCH - REGISTRATION CONFIRMATION',
+                '===========================================',
+                `Email: ${email}`,
+                `Enrollment Number: ${enrollment}`,
+                '',
+                'Your password is not included for security. Use the password you created to sign in.'
+            ].join('\n');
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `NBA_Awka_Registration_${(enrollment || 'confirmation').replace(/[^\w-]/g, '_')}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+        window.downloadCredentials = downloadCredentials;
     </script>
     <script src="member-auth.js"></script>
 </body>
