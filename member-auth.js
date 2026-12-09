@@ -313,10 +313,57 @@
 
         const form = document.getElementById('registration-form');
 
-        // Registration submission.
+        // Display registration errors on the visible registration page.
+        let registrationAlert = document.getElementById('registration-alert');
+
+        if (!registrationAlert) {
+            registrationAlert = document.createElement('div');
+            registrationAlert.id = 'registration-alert';
+            registrationAlert.className = 'hidden rounded-lg border p-4 text-sm';
+            registrationAlert.setAttribute('role', 'alert');
+
+            const submitButton = document.getElementById('submit-btn');
+
+            if (submitButton) {
+                form.insertBefore(registrationAlert, submitButton);
+            } else {
+                form.prepend(registrationAlert);
+            }
+        }
+
+        const showRegistrationError = message => {
+            registrationAlert.textContent = message;
+            registrationAlert.className =
+                'rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800';
+
+            registrationAlert.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+        };
+
+        // --------------------------------------
+        // REGISTRATION SUBMISSION
+        // --------------------------------------
+
         form.addEventListener('submit', async e => {
+
             e.preventDefault();
             e.stopImmediatePropagation();
+
+            // join.html uses novalidate.
+            // Run its custom validation explicitly.
+            if (
+                typeof window.validateForm === 'function' &&
+                !window.validateForm()
+            ) {
+                return;
+            }
+
+            registrationAlert.className =
+                'hidden rounded-lg border p-4 text-sm';
+
+            registrationAlert.textContent = '';
 
             const password =
                 document.getElementById('password').value;
@@ -334,22 +381,33 @@
                 return alert('Passwords do not match.');
             }
 
-            const button = document.getElementById('submit-btn');
+            const button =
+                document.getElementById('submit-btn');
+
             button.disabled = true;
 
-            const btnText = document.getElementById('btn-text');
-            const spinner = document.getElementById('btn-spinner');
+            const btnText =
+                document.getElementById('btn-text');
 
-            if (btnText) btnText.textContent = 'Processing...';
+            const spinner =
+                document.getElementById('btn-spinner');
+
+            if (btnText) {
+                btnText.textContent = 'Processing...';
+            }
+
             spinner?.classList.remove('hidden');
 
             try {
+
                 const email =
                     document.getElementById('email').value.trim();
 
                 const enrollment =
-                    document.getElementById('enrollment').value.trim().toUpperCase();
+                    document.getElementById('enrollment')
+                        .value.trim().toUpperCase();
 
+                // Send registration details to backend.
                 const d = await request('/applications', {
 
                     firstName:
@@ -383,7 +441,7 @@
                     password
                 });
 
-                // Store registration context for this browser session.
+                // Store registration context for OTP verification.
                 window.registrationData = {
                     email,
                     enrollment
@@ -401,28 +459,27 @@
 
                 if (status) {
                     status.textContent =
-                        d.message || 'A verification code has been sent to your email.';
+                        d.message ||
+                        'A verification code has been sent to your email.';
 
                     status.classList.remove('hidden');
                     status.classList.remove('text-red-500');
                     status.classList.add('text-green-700');
                 }
 
-                // Open verification step only after successful API response.
+                // Show OTP screen only after successful backend response.
                 if (typeof window.goToStep === 'function') {
                     window.goToStep(2);
                 }
 
             } catch (err) {
 
-                const status =
-                    document.getElementById('otp-error');
-
-                if (status) {
-                    status.textContent = err.message;
-                    status.classList.remove('hidden');
-                    status.classList.add('text-red-500');
-                }
+                // Show API errors on the visible registration page.
+                showRegistrationError(
+                    err && err.message
+                        ? err.message
+                        : 'Registration could not be completed. Please try again.'
+                );
 
             } finally {
 
@@ -469,7 +526,9 @@
                         }
                     });
 
-                    otpInputs[Math.min(pastedDigits.length, 5)]?.focus();
+                    otpInputs[
+                        Math.min(pastedDigits.length, 5)
+                    ]?.focus();
 
                 } else {
 
@@ -524,6 +583,7 @@
                 document.getElementById('verify-btn');
 
             if (!window.registrationData?.email) {
+
                 status.textContent =
                     'Your registration session is missing. Please register again.';
 
@@ -531,7 +591,6 @@
                 return;
             }
 
-            // IMPORTANT: Correct six-digit validation.
             if (!/^\d{6}$/.test(code)) {
 
                 status.textContent =
@@ -560,9 +619,9 @@
                     }
                 );
 
-                // Verification succeeded on the backend.
                 status.textContent =
-                    d.message || 'Your email has been successfully verified!';
+                    d.message ||
+                    'Your email has been successfully verified!';
 
                 status.classList.remove('hidden', 'text-red-500');
                 status.classList.add('text-green-700');
@@ -577,7 +636,7 @@
                 document.getElementById('success-enrollment').textContent =
                     window.registrationData.enrollment;
 
-                // Clear OTP fields after successful verification.
+                // Clear OTP fields.
                 otpInputs.forEach(input => {
                     if (input) input.value = '';
                 });
@@ -629,7 +688,9 @@
 
             if (button?.disabled) return;
 
-            if (button) button.disabled = true;
+            if (button) {
+                button.disabled = true;
+            }
 
             try {
 
@@ -639,7 +700,8 @@
                 );
 
                 status.textContent =
-                    d.message || 'A new verification code has been sent.';
+                    d.message ||
+                    'A new verification code has been sent.';
 
                 status.classList.remove('hidden', 'text-red-500');
                 status.classList.add('text-green-700');
@@ -674,6 +736,7 @@
                         }
 
                         if (seconds <= 0) {
+
                             clearInterval(timer);
 
                             button.disabled = false;
@@ -690,7 +753,9 @@
                 status.classList.remove('hidden', 'text-green-700');
                 status.classList.add('text-red-500');
 
-                if (button) button.disabled = false;
+                if (button) {
+                    button.disabled = false;
+                }
             }
         };
 
